@@ -1,0 +1,197 @@
+/* Import Google Sans font - must be at top */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base styles for Chat Phap Ly */
+@layer base {
+  :root {
+    --color-primary: 19 109 236;
+    --color-bg: 246 247 248;
+    --color-surface: 255 255 255;
+    --color-text: 13 19 27;
+    --color-text-secondary: 76 108 154;
+    --color-border: 231 236 243;
+  }
+
+  .dark {
+    --color-primary: 19 109 236;
+    --color-bg: 16 24 34;
+    --color-surface: 26 36 48;
+    --color-text: 246 247 248;
+    --color-text-secondary: 160 179 209;
+    --color-border: 44 58 74;
+  }
+
+  * {
+    @apply border-border-light dark:border-border-dark;
+  }
+
+  html {
+    @apply antialiased;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background-light dark:bg-background-dark text-text-primary-light dark:text-text-primary-dark;
+    font-feature-settings:
+      'rlig' 1,
+      'calt' 1;
+    font-family: 'Inter', system-ui, sans-serif;
+    line-height: 1.5;
+    overscroll-behavior: none;
+  }
+}
+
+/* Prevent text selection in native-feeling areas */
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* Make buttons and inputs not draggable */
+button,
+input,
+textarea,
+select,
+a {
+  -webkit-app-region: no-drag;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-border-light dark:bg-border-dark;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-text-secondary-light/30 dark:bg-text-secondary-dark/30;
+}
+
+/* Hide scrollbar when not hovering */
+.hide-scrollbar::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.hide-scrollbar:hover::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+/* Focus styles */
+@layer utilities {
+  .focus-ring {
+    @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-surface-light dark:ring-offset-surface-dark;
+  }
+}
+
+/* Animations */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 2s linear infinite;
+  background: linear-gradient(90deg, transparent 25%, rgba(19, 109, 236, 0.1) 50%, transparent 75%);
+  background-size: 200% 100%;
+}
+
+/* Typing indicator animation */
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
+.typing-dot {
+  animation: typing 1.4s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+/* Message bubble styles */
+.message-user {
+  @apply bg-primary text-white rounded-2xl rounded-br-md;
+}
+
+.message-ai {
+  @apply bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-2xl rounded-bl-md;
+}
+
+/* Sidebar item hover */
+.sidebar-item {
+  @apply flex items-center gap-3 px-3 py-2 rounded-lg transition-colors cursor-pointer;
+  @apply text-text-secondary-light dark:text-text-secondary-dark;
+  @apply hover:bg-primary/10 hover:text-primary;
+}
+
+.sidebar-item.active {
+  @apply bg-primary/10 text-primary font-medium;
+}
+
+/* Chat history item */
+.chat-history-item {
+  @apply flex items-start gap-3 p-3 rounded-lg transition-colors cursor-pointer;
+  @apply hover:bg-background-light dark:hover:bg-background-dark;
+}
+
+.chat-history-item.active {
+  @apply bg-primary/10;
+}
+
+/* Input styles */
+.chat-input {
+  @apply w-full px-4 py-3 bg-transparent border-0 outline-none resize-none;
+  @apply text-text-primary-light dark:text-text-primary-dark placeholder:text-text-secondary-light/50 dark:placeholder:text-text-secondary-dark/50;
+}
+
+/* Icon button */
+.icon-btn {
+  @apply p-2 rounded-lg transition-colors;
+  @apply text-text-secondary-light dark:text-text-secondary-dark;
+  @apply hover:bg-background-light dark:hover:bg-background-dark hover:text-text-primary-light dark:hover:text-text-primary-dark;
+}
+
+.icon-btn.active {
+  @apply bg-primary/10 text-primary;
+}
+
+/* Glass effect */
+.glass {
+  @apply bg-surface-light/80 dark:bg-surface-dark/80 backdrop-blur-xl;
+}
+
+/* Citation link */
+.citation-link {
+  @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs;
+  @apply bg-primary/10 text-primary hover:bg-primary/20 transition-colors;
+}

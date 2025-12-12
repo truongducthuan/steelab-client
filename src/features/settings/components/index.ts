@@ -1,0 +1,6 @@
+export { SettingsPage } from './SettingsPage'
+export { GeneralSection } from './GeneralSection'
+export { AccountSection } from './AccountSection'
+export { NotificationSection } from './NotificationSection'
+export { PrivacySection } from './PrivacySection'
+export { Toggle } from './Toggle'
