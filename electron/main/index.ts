@@ -1,20 +1,24 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell, ipcMain } from 'electron'
 import { join } from 'path'
 import { registerIpcHandlers } from './ipc'
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
+const isMac = process.platform === 'darwin'
+
+let mainWindow: BrowserWindow | null = null
 
 function createWindow(): void {
-  const mainWindow = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1024,
     minHeight: 700,
     show: false,
     autoHideMenuBar: true,
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 12, y: 12 },
-    backgroundColor: '#191a1f',
+    frame: isMac, // Use native frame on macOS, frameless on Windows/Linux
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    trafficLightPosition: isMac ? { x: 12, y: 12 } : undefined,
+    backgroundColor: '#f6f7f8',
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       sandbox: false,
@@ -24,7 +28,16 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+    mainWindow?.show()
+  })
+
+  // Track maximize state changes
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximize-change', true)
+  })
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximize-change', false)
   })
 
   mainWindow.webContents.setWindowOpenHandler(details => {
@@ -40,6 +53,29 @@ function createWindow(): void {
   }
 }
 
+// Window control IPC handlers
+function registerWindowControls(): void {
+  ipcMain.handle('window:minimize', () => {
+    mainWindow?.minimize()
+  })
+
+  ipcMain.handle('window:maximize', () => {
+    if (mainWindow?.isMaximized()) {
+      mainWindow.unmaximize()
+    } else {
+      mainWindow?.maximize()
+    }
+  })
+
+  ipcMain.handle('window:close', () => {
+    mainWindow?.close()
+  })
+
+  ipcMain.handle('window:isMaximized', () => {
+    return mainWindow?.isMaximized() || false
+  })
+}
+
 // Initialize app
 app.whenReady().then(() => {
   // Set app user model id for windows
@@ -47,6 +83,9 @@ app.whenReady().then(() => {
 
   // Register all IPC handlers
   registerIpcHandlers()
+
+  // Register window control handlers
+  registerWindowControls()
 
   createWindow()
 

@@ -3,7 +3,7 @@ import { ComparePage } from '@/features/compare/components'
 
 export function CompareLayout() {
   return (
-    <div className="flex h-screen bg-background-light dark:bg-background-dark">
+    <div className="flex h-full bg-background-light dark:bg-background-dark">
       <Sidebar />
       <ComparePage />
     </div>

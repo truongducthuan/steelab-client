@@ -3,7 +3,7 @@ import { SettingsPage } from '@/features/settings/components'
 
 export function SettingsLayout() {
   return (
-    <div className="flex h-screen bg-background-light dark:bg-background-dark">
+    <div className="flex h-full bg-background-light dark:bg-background-dark">
       <Sidebar />
       <SettingsPage />
     </div>

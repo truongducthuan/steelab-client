@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useDraft } from '../hooks/useDraft'
 import { TemplateCard } from './TemplateCard'
 import { TemplateModal } from './TemplateModal'
 import type { ContractTemplate } from '../types'
 
 export function DraftPage() {
+  const navigate = useNavigate()
   const {
     filteredTemplates,
     recentDrafts,
@@ -26,7 +28,8 @@ export function DraftPage() {
 
   const handleCreateDraft = async (templateId: string, title: string) => {
     await createDraft(templateId, title)
-    // In a real app, navigate to the draft editor
+    // Navigate to the editor page
+    navigate('/editor')
   }
 
   if (isLoading) {

@@ -1,0 +1,23 @@
+# Resources Directory
+
+Thư mục này chứa các file icon cho ứng dụng Electron.
+
+## Yêu cầu
+
+Cần tạo các file icon sau:
+
+1. **icon.icns** - Icon cho macOS (1024x1024px)
+2. **icon.ico** - Icon cho Windows (256x256px)
+3. **icon.png** - Icon cho Linux (512x512px)
+
+## Cách tạo icons
+
+Sử dụng công cụ như:
+- https://www.electron.build/icons
+- https://iconverticons.com/online/
+
+Hoặc dùng electron-icon-builder:
+```bash
+npm install --save-dev electron-icon-builder
+npx electron-icon-builder --input=./resources/icon.png --output=./resources
+```

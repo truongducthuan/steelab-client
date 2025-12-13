@@ -24,7 +24,7 @@ export function ChatLayout() {
   }, [loadConversations])
 
   return (
-    <div className="flex h-screen bg-background-light dark:bg-background-dark">
+    <div className="flex h-full bg-background-light dark:bg-background-dark">
       {/* Left Sidebar - Navigation */}
       <Sidebar />
 

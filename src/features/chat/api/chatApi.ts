@@ -18,9 +18,7 @@ export const chatApi = {
   },
 
   // Send a message and get AI response
-  async sendMessage() // conversationId: string,
-  // content: string
-  : Promise<Message> {
+  async sendMessage(_conversationId: string, _content: string): Promise<Message> {
     await delay(1500) // Simulate AI thinking time
 
     const aiResponses = [
