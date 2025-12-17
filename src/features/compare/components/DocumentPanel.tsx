@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ContractDocument, TextSegment } from '../types'
 
 interface DocumentPanelProps {
@@ -5,7 +6,7 @@ interface DocumentPanelProps {
   type: 'original' | 'modified'
 }
 
-export function DocumentPanel({ document, type }: DocumentPanelProps) {
+export const DocumentPanel = memo(function DocumentPanel({ document, type }: DocumentPanelProps) {
   const isOriginal = type === 'original'
 
   return (
@@ -35,14 +36,17 @@ export function DocumentPanel({ document, type }: DocumentPanelProps) {
       </div>
     </div>
   )
-}
+})
 
 interface HighlightedTextProps {
   segment: TextSegment
   isOriginal: boolean
 }
 
-function HighlightedText({ segment, isOriginal }: HighlightedTextProps) {
+const HighlightedText = memo(function HighlightedText({
+  segment,
+  isOriginal
+}: HighlightedTextProps) {
   const { text, changeType } = segment
 
   if (!changeType) {
@@ -82,4 +86,4 @@ function HighlightedText({ segment, isOriginal }: HighlightedTextProps) {
   }
 
   return <span>{text}</span>
-}
+})

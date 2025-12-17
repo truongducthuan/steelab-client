@@ -1,114 +1,117 @@
-import { useState, useCallback } from 'react'
-import type { ComparisonResult, ComparisonHistoryItem, DiffChange } from '../types'
+import { useState, useMemo } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { ComparisonResult, DiffChange } from '../types'
 import { compareApi } from '../api/compareApi'
 
+export const compareKeys = {
+  all: ['compare'] as const,
+  history: () => [...compareKeys.all, 'history'] as const,
+  comparison: (id: string) => [...compareKeys.all, 'comparison', id] as const
+}
+
 export function useCompare() {
-  const [history, setHistory] = useState<ComparisonHistoryItem[]>([])
+  const queryClient = useQueryClient()
   const [currentComparison, setCurrentComparison] = useState<ComparisonResult | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isComparing, setIsComparing] = useState(false)
-  const [isExporting, setIsExporting] = useState(false)
   const [currentChangeIndex, setCurrentChangeIndex] = useState(0)
 
-  const loadHistory = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const data = await compareApi.getHistory()
-      setHistory(data)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+  // Query for comparison history
+  const historyQuery = useQuery({
+    queryKey: compareKeys.history(),
+    queryFn: compareApi.getHistory
+  })
 
-  const loadComparison = useCallback(async (id: string) => {
-    setIsLoading(true)
-    try {
-      const comparison = await compareApi.getComparison(id)
+  // Mutation for loading a comparison
+  const loadComparisonMutation = useMutation({
+    mutationFn: (id: string) => compareApi.getComparison(id),
+    onSuccess: comparison => {
       setCurrentComparison(comparison)
       setCurrentChangeIndex(0)
-    } finally {
-      setIsLoading(false)
     }
-  }, [])
+  })
 
-  const compareDocuments = useCallback(async (originalFile: File, modifiedFile: File) => {
-    setIsComparing(true)
-    try {
-      const result = await compareApi.compareDocuments(originalFile, modifiedFile)
+  // Mutation for comparing documents
+  const compareDocumentsMutation = useMutation({
+    mutationFn: ({ originalFile, modifiedFile }: { originalFile: File; modifiedFile: File }) =>
+      compareApi.compareDocuments(originalFile, modifiedFile),
+    onSuccess: result => {
       setCurrentComparison(result)
       setCurrentChangeIndex(0)
-      return result
-    } finally {
-      setIsComparing(false)
+      queryClient.invalidateQueries({ queryKey: compareKeys.history() })
     }
-  }, [])
+  })
 
-  const exportReport = useCallback(
-    async (format: 'pdf' | 'docx') => {
-      if (!currentComparison) return
+  // Mutation for exporting report
+  const exportReportMutation = useMutation({
+    mutationFn: ({ comparisonId, format }: { comparisonId: string; format: 'pdf' | 'docx' }) =>
+      compareApi.exportReport(comparisonId, format),
+    onSuccess: (blob, { format }) => {
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `bao-cao-so-sanh.${format}`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    }
+  })
 
-      setIsExporting(true)
-      try {
-        const blob = await compareApi.exportReport(currentComparison.id, format)
-
-        // Download the file
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `bao-cao-so-sanh.${format}`
-        document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
-        URL.revokeObjectURL(url)
-      } finally {
-        setIsExporting(false)
+  // Mutation for deleting comparison
+  const deleteComparisonMutation = useMutation({
+    mutationFn: (id: string) => compareApi.deleteComparison(id),
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries({ queryKey: compareKeys.history() })
+      if (currentComparison?.id === id) {
+        setCurrentComparison(null)
       }
-    },
-    [currentComparison]
-  )
+    }
+  })
 
-  const navigateChange = useCallback(
-    (direction: 'prev' | 'next') => {
-      if (!currentComparison) return
+  const loadComparison = (id: string) => {
+    loadComparisonMutation.mutate(id)
+  }
 
-      const totalChanges = currentComparison.changes.length
-      if (totalChanges === 0) return
+  const compareDocuments = async (originalFile: File, modifiedFile: File) => {
+    return compareDocumentsMutation.mutateAsync({ originalFile, modifiedFile })
+  }
 
-      if (direction === 'prev') {
-        setCurrentChangeIndex(prev => (prev > 0 ? prev - 1 : totalChanges - 1))
-      } else {
-        setCurrentChangeIndex(prev => (prev < totalChanges - 1 ? prev + 1 : 0))
-      }
-    },
-    [currentComparison]
-  )
+  const exportReport = (format: 'pdf' | 'docx') => {
+    if (!currentComparison) return
+    exportReportMutation.mutate({ comparisonId: currentComparison.id, format })
+  }
 
-  const getCurrentChange = useCallback((): DiffChange | null => {
+  const navigateChange = (direction: 'prev' | 'next') => {
+    if (!currentComparison) return
+
+    const totalChanges = currentComparison.changes.length
+    if (totalChanges === 0) return
+
+    if (direction === 'prev') {
+      setCurrentChangeIndex(prev => (prev > 0 ? prev - 1 : totalChanges - 1))
+    } else {
+      setCurrentChangeIndex(prev => (prev < totalChanges - 1 ? prev + 1 : 0))
+    }
+  }
+
+  const getCurrentChange = useMemo((): DiffChange | null => {
     if (!currentComparison || currentComparison.changes.length === 0) {
       return null
     }
     return currentComparison.changes[currentChangeIndex]
   }, [currentComparison, currentChangeIndex])
 
-  const deleteComparison = useCallback(
-    async (id: string) => {
-      await compareApi.deleteComparison(id)
-      setHistory(prev => prev.filter(item => item.id !== id))
-      if (currentComparison?.id === id) {
-        setCurrentComparison(null)
-      }
-    },
-    [currentComparison]
-  )
+  const deleteComparison = (id: string) => {
+    deleteComparisonMutation.mutate(id)
+  }
 
   return {
-    history,
+    history: historyQuery.data ?? [],
     currentComparison,
-    isLoading,
-    isComparing,
-    isExporting,
+    isLoading: historyQuery.isLoading || loadComparisonMutation.isPending,
+    isComparing: compareDocumentsMutation.isPending,
+    isExporting: exportReportMutation.isPending,
     currentChangeIndex,
-    loadHistory,
+    loadHistory: () => queryClient.invalidateQueries({ queryKey: compareKeys.history() }),
     loadComparison,
     compareDocuments,
     exportReport,

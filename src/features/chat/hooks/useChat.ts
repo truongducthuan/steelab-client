@@ -1,134 +1,127 @@
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ChatConversation, Message, ChatHistoryGroup } from '../types'
 import { chatApi } from '../api/chatApi'
 
+export const chatKeys = {
+  all: ['chat'] as const,
+  conversations: () => [...chatKeys.all, 'conversations'] as const,
+  conversation: (id: string) => [...chatKeys.all, 'conversation', id] as const,
+  search: (query: string) => [...chatKeys.all, 'search', query] as const
+}
+
 export function useChat() {
-  const [conversations, setConversations] = useState<ChatHistoryGroup[]>([])
+  const queryClient = useQueryClient()
   const [activeConversation, setActiveConversation] = useState<ChatConversation | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isSending, setIsSending] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<ChatConversation[]>([])
 
-  const loadConversations = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const groups = await chatApi.getConversationGroups()
-      setConversations(groups)
+  // Query for conversation groups
+  const conversationsQuery = useQuery({
+    queryKey: chatKeys.conversations(),
+    queryFn: chatApi.getConversationGroups
+  })
 
-      // Set first conversation as active if none selected
-      if (!activeConversation && groups.length > 0 && groups[0].conversations.length > 0) {
-        const firstConv = groups[0].conversations[0]
-        const fullConv = await chatApi.getConversation(firstConv.id)
-        if (fullConv) {
-          setActiveConversation({ ...fullConv, isActive: true })
-        }
-      }
-    } finally {
-      setIsLoading(false)
-    }
-  }, [activeConversation])
+  // Query for search results
+  const searchResultsQuery = useQuery({
+    queryKey: chatKeys.search(searchQuery),
+    queryFn: () => chatApi.searchConversations(searchQuery),
+    enabled: searchQuery.trim().length > 0
+  })
 
-  const selectConversation = useCallback(async (id: string) => {
-    setIsLoading(true)
-    try {
-      const conversation = await chatApi.getConversation(id)
+  // Mutation for selecting a conversation
+  const selectConversationMutation = useMutation({
+    mutationFn: (id: string) => chatApi.getConversation(id),
+    onSuccess: conversation => {
       if (conversation) {
         setActiveConversation({ ...conversation, isActive: true })
       }
-    } finally {
-      setIsLoading(false)
     }
-  }, [])
+  })
 
-  const sendMessage = useCallback(
-    async (content: string) => {
-      if (!content.trim()) return
-
-      const userMessage: Message = {
-        id: `msg-${Date.now()}`,
-        role: 'user',
-        content,
-        timestamp: new Date()
-      }
-
-      // If no active conversation, create one
-      if (!activeConversation) {
-        const newConv = await chatApi.createConversation(content)
-        setActiveConversation(newConv)
-        setIsSending(true)
-
-        try {
-          const aiResponse = await chatApi.sendMessage(newConv.id, content)
-          setActiveConversation(prev =>
-            prev
-              ? {
-                  ...prev,
-                  messages: [...prev.messages, aiResponse],
-                  lastMessage: aiResponse.content.slice(0, 50)
-                }
-              : prev
-          )
-        } finally {
-          setIsSending(false)
-        }
-        return
-      }
-
-      // Add user message immediately
+  // Mutation for sending a message
+  const sendMessageMutation = useMutation({
+    mutationFn: async ({
+      conversationId,
+      content
+    }: {
+      conversationId: string
+      content: string
+    }) => {
+      return chatApi.sendMessage(conversationId, content)
+    },
+    onSuccess: aiResponse => {
       setActiveConversation(prev =>
         prev
           ? {
               ...prev,
-              messages: [...prev.messages, userMessage],
-              lastMessage: content.slice(0, 50)
+              messages: [...prev.messages, aiResponse],
+              lastMessage: aiResponse.content.slice(0, 50)
             }
           : prev
       )
+    }
+  })
 
-      setIsSending(true)
+  // Mutation for creating a new conversation
+  const createConversationMutation = useMutation({
+    mutationFn: (firstMessage: string) => chatApi.createConversation(firstMessage),
+    onSuccess: newConv => {
+      setActiveConversation(newConv)
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversations() })
+    }
+  })
 
-      try {
-        const aiResponse = await chatApi.sendMessage(activeConversation.id, content)
-        setActiveConversation(prev =>
-          prev
-            ? {
-                ...prev,
-                messages: [...prev.messages, aiResponse],
-                lastMessage: aiResponse.content.slice(0, 50)
-              }
-            : prev
-        )
-      } finally {
-        setIsSending(false)
-      }
-    },
-    [activeConversation]
-  )
+  const selectConversation = (id: string) => {
+    selectConversationMutation.mutate(id)
+  }
 
-  const createNewChat = useCallback(() => {
-    setActiveConversation(null)
-  }, [])
+  const sendMessage = async (content: string) => {
+    if (!content.trim()) return
 
-  const searchConversations = useCallback(async (query: string) => {
-    setSearchQuery(query)
-    if (!query.trim()) {
-      setSearchResults([])
+    const userMessage: Message = {
+      id: `msg-${Date.now()}`,
+      role: 'user',
+      content,
+      timestamp: new Date()
+    }
+
+    // If no active conversation, create one first
+    if (!activeConversation) {
+      const newConv = await createConversationMutation.mutateAsync(content)
+      sendMessageMutation.mutate({ conversationId: newConv.id, content })
       return
     }
 
-    const results = await chatApi.searchConversations(query)
-    setSearchResults(results)
-  }, [])
+    // Add user message immediately (optimistic update)
+    setActiveConversation(prev =>
+      prev
+        ? {
+            ...prev,
+            messages: [...prev.messages, userMessage],
+            lastMessage: content.slice(0, 50)
+          }
+        : prev
+    )
+
+    sendMessageMutation.mutate({ conversationId: activeConversation.id, content })
+  }
+
+  const createNewChat = () => {
+    setActiveConversation(null)
+  }
+
+  const searchConversations = (query: string) => {
+    setSearchQuery(query)
+  }
 
   return {
-    conversations,
+    conversations: conversationsQuery.data ?? ([] as ChatHistoryGroup[]),
     activeConversation,
-    isLoading,
-    isSending,
+    isLoading: conversationsQuery.isLoading || selectConversationMutation.isPending,
+    isSending: sendMessageMutation.isPending || createConversationMutation.isPending,
     searchQuery,
-    searchResults,
-    loadConversations,
+    searchResults: searchResultsQuery.data ?? [],
+    loadConversations: () => queryClient.invalidateQueries({ queryKey: chatKeys.conversations() }),
     selectConversation,
     sendMessage,
     createNewChat,
