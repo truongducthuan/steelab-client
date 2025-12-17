@@ -1,5 +1,6 @@
 import type { ContractPreview, ExportOptions } from '../types'
 import { sampleContract } from '../data/mockData'
+import { logger } from '@/services/logger'
 
 // Simulate API delay
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -18,7 +19,7 @@ export const previewApi = {
   // Update contract content
   async updateContract(contractId: string, content: string): Promise<{ success: boolean }> {
     await delay(800)
-    console.log('Updating contract:', contractId, content)
+    logger.debug('Updating contract', 'previewApi', { contractId, contentLength: content.length })
     return { success: true }
   },
 
@@ -42,7 +43,7 @@ export const previewApi = {
     content: string
   ): Promise<{ success: boolean; message: string }> {
     await delay(500)
-    console.log('Saving draft:', contractId, content)
+    logger.debug('Saving draft', 'previewApi', { contractId, contentLength: content.length })
     return {
       success: true,
       message: 'Đã lưu bản nháp thành công'

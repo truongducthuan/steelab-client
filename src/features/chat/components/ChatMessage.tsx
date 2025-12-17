@@ -1,10 +1,11 @@
+import { memo } from 'react'
 import type { Message } from '../types'
 
 interface ChatMessageProps {
   message: Message
 }
 
-export function ChatMessage({ message }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message }: ChatMessageProps) {
   const isUser = message.role === 'user'
 
   return (
@@ -78,9 +79,15 @@ export function ChatMessage({ message }: ChatMessageProps) {
       </div>
     </div>
   )
-}
+})
 
-function MessageContent({ content, isUser }: { content: string; isUser: boolean }) {
+const MessageContent = memo(function MessageContent({
+  content,
+  isUser
+}: {
+  content: string
+  isUser: boolean
+}) {
   // Simple markdown-like parsing
   const lines = content.split('\n')
 
@@ -149,7 +156,7 @@ function MessageContent({ content, isUser }: { content: string; isUser: boolean 
       })}
     </div>
   )
-}
+})
 
 function parseInlineMarkdown(text: string): React.ReactNode {
   // Handle bold

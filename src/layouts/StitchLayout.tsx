@@ -4,6 +4,7 @@ import { Canvas } from '@/components/stitch/Canvas'
 import { PropertiesPanel } from '@/components/stitch/PropertiesPanel'
 import { PromptInput } from '@/components/stitch/PromptInput'
 import { TopBar } from '@/components/stitch/TopBar'
+import { logger } from '@/services/logger'
 
 export function StitchLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -12,7 +13,7 @@ export function StitchLayout() {
   const [prompt, setPrompt] = useState('')
 
   const handlePromptSubmit = (text: string) => {
-    console.log('AI Prompt:', text)
+    logger.debug('AI Prompt submitted', 'StitchLayout', { prompt: text })
     // TODO: Implement AI generation logic
   }
 

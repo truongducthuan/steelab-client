@@ -1,94 +1,110 @@
-import { useState, useCallback, useEffect } from 'react'
-import type { ContractTemplate, DraftDocument } from '../types'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { ContractTemplate } from '../types'
 import { draftApi } from '../api/draftApi'
 
+export const draftKeys = {
+  all: ['draft'] as const,
+  templates: () => [...draftKeys.all, 'templates'] as const,
+  template: (id: string) => [...draftKeys.all, 'template', id] as const,
+  recentDrafts: () => [...draftKeys.all, 'recentDrafts'] as const,
+  searchTemplates: (query: string) => [...draftKeys.all, 'search', query] as const,
+  popularTemplates: () => [...draftKeys.all, 'popular'] as const
+}
+
 export function useDraft() {
-  const [templates, setTemplates] = useState<ContractTemplate[]>([])
-  const [recentDrafts, setRecentDrafts] = useState<DraftDocument[]>([])
+  const queryClient = useQueryClient()
   const [selectedTemplate, setSelectedTemplate] = useState<ContractTemplate | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isCreating, setIsCreating] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [filteredTemplates, setFilteredTemplates] = useState<ContractTemplate[]>([])
 
-  const loadTemplates = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const [templatesData, draftsData] = await Promise.all([
-        draftApi.getTemplates(),
-        draftApi.getRecentDrafts()
-      ])
-      setTemplates(templatesData)
-      setFilteredTemplates(templatesData)
-      setRecentDrafts(draftsData)
-    } finally {
-      setIsLoading(false)
+  // Query for templates
+  const templatesQuery = useQuery({
+    queryKey: draftKeys.templates(),
+    queryFn: draftApi.getTemplates
+  })
+
+  // Query for recent drafts
+  const recentDraftsQuery = useQuery({
+    queryKey: draftKeys.recentDrafts(),
+    queryFn: draftApi.getRecentDrafts
+  })
+
+  // Query for search results
+  const searchTemplatesQuery = useQuery({
+    queryKey: draftKeys.searchTemplates(searchQuery),
+    queryFn: () => draftApi.searchTemplates(searchQuery),
+    enabled: searchQuery.trim().length > 0
+  })
+
+  // Query for popular templates
+  const popularTemplatesQuery = useQuery({
+    queryKey: draftKeys.popularTemplates(),
+    queryFn: () => draftApi.getPopularTemplates(4)
+  })
+
+  // Mutation for selecting a template
+  const selectTemplateMutation = useMutation({
+    mutationFn: (id: string) => draftApi.getTemplate(id),
+    onSuccess: template => {
+      setSelectedTemplate(template)
     }
-  }, [])
+  })
 
-  useEffect(() => {
-    loadTemplates()
-  }, [loadTemplates])
-
-  const searchTemplates = useCallback(
-    async (query: string) => {
-      setSearchQuery(query)
-      if (!query.trim()) {
-        setFilteredTemplates(templates)
-        return
-      }
-      const results = await draftApi.searchTemplates(query)
-      setFilteredTemplates(results)
-    },
-    [templates]
-  )
-
-  const selectTemplate = useCallback(async (id: string) => {
-    const template = await draftApi.getTemplate(id)
-    setSelectedTemplate(template)
-    return template
-  }, [])
-
-  const createDraft = useCallback(async (templateId: string, title?: string) => {
-    setIsCreating(true)
-    try {
-      const draft = await draftApi.createDraft({
-        templateId,
-        title: title || ''
-      })
-      setRecentDrafts(prev => [draft, ...prev])
-      return draft
-    } finally {
-      setIsCreating(false)
+  // Mutation for creating a draft
+  const createDraftMutation = useMutation({
+    mutationFn: ({ templateId, title }: { templateId: string; title?: string }) =>
+      draftApi.createDraft({ templateId, title: title || '' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: draftKeys.recentDrafts() })
     }
-  }, [])
+  })
 
-  const deleteDraft = useCallback(async (id: string) => {
-    const success = await draftApi.deleteDraft(id)
-    if (success) {
-      setRecentDrafts(prev => prev.filter(d => d.id !== id))
+  // Mutation for deleting a draft
+  const deleteDraftMutation = useMutation({
+    mutationFn: (id: string) => draftApi.deleteDraft(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: draftKeys.recentDrafts() })
     }
-    return success
-  }, [])
+  })
 
-  const getPopularTemplates = useCallback(async () => {
-    return draftApi.getPopularTemplates(4)
-  }, [])
+  const searchTemplates = (query: string) => {
+    setSearchQuery(query)
+  }
+
+  const selectTemplate = async (id: string) => {
+    return selectTemplateMutation.mutateAsync(id)
+  }
+
+  const createDraft = async (templateId: string, title?: string) => {
+    return createDraftMutation.mutateAsync({ templateId, title })
+  }
+
+  const deleteDraft = async (id: string) => {
+    return deleteDraftMutation.mutateAsync(id)
+  }
+
+  // Computed filtered templates
+  const filteredTemplates = searchQuery.trim()
+    ? (searchTemplatesQuery.data ?? [])
+    : (templatesQuery.data ?? [])
 
   return {
-    templates,
+    templates: templatesQuery.data ?? [],
     filteredTemplates,
-    recentDrafts,
+    recentDrafts: recentDraftsQuery.data ?? [],
     selectedTemplate,
-    isLoading,
-    isCreating,
+    isLoading: templatesQuery.isLoading || recentDraftsQuery.isLoading,
+    isCreating: createDraftMutation.isPending,
     searchQuery,
-    loadTemplates,
+    loadTemplates: () => {
+      queryClient.invalidateQueries({ queryKey: draftKeys.templates() })
+      queryClient.invalidateQueries({ queryKey: draftKeys.recentDrafts() })
+    },
     searchTemplates,
     selectTemplate,
     createDraft,
     deleteDraft,
-    getPopularTemplates,
+    getPopularTemplates: () => popularTemplatesQuery.data ?? [],
     setSelectedTemplate
   }
 }

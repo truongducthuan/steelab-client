@@ -1,128 +1,139 @@
-import { useState, useCallback, useEffect } from 'react'
-import type { ContractPreview, ExportOptions } from '../types'
+import { useState, useEffect } from 'react'
+import { useQuery, useMutation } from '@tanstack/react-query'
+import type { ExportOptions } from '../types'
 import { previewApi } from '../api/previewApi'
+import { logger } from '@/services/logger'
+
+export const previewKeys = {
+  all: ['preview'] as const,
+  contract: (id: string) => [...previewKeys.all, 'contract', id] as const
+}
 
 export function usePreview(contractId?: string) {
-  const [contract, setContract] = useState<ContractPreview | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isExporting, setIsExporting] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [editedContent, setEditedContent] = useState('')
   const [showExportModal, setShowExportModal] = useState(false)
 
-  // Load contract on mount
+  const effectiveContractId = contractId || 'default'
+
+  // Query for contract
+  const contractQuery = useQuery({
+    queryKey: previewKeys.contract(effectiveContractId),
+    queryFn: () => previewApi.getContract(effectiveContractId)
+  })
+
+  // Sync editedContent with contract content
   useEffect(() => {
-    const loadContract = async () => {
-      setIsLoading(true)
-      try {
-        const data = await previewApi.getContract(contractId || 'default')
-        setContract(data)
-        setEditedContent(data.content)
-      } catch (error) {
-        console.error('Failed to load contract:', error)
-      } finally {
-        setIsLoading(false)
-      }
+    if (contractQuery.data?.content) {
+      setEditedContent(contractQuery.data.content)
     }
-    loadContract()
-  }, [contractId])
+  }, [contractQuery.data?.content])
 
-  const startEditing = useCallback(() => {
-    setIsEditing(true)
-    if (contract) {
-      setEditedContent(contract.content)
-    }
-  }, [contract])
-
-  const cancelEditing = useCallback(() => {
-    setIsEditing(false)
-    if (contract) {
-      setEditedContent(contract.content)
-    }
-  }, [contract])
-
-  const saveChanges = useCallback(async () => {
-    if (!contract) return
-
-    setIsSaving(true)
-    try {
-      const result = await previewApi.updateContract(contract.id, editedContent)
+  // Mutation for saving changes
+  const saveChangesMutation = useMutation({
+    mutationFn: () => {
+      if (!contractQuery.data) throw new Error('No contract loaded')
+      return previewApi.updateContract(contractQuery.data.id, editedContent)
+    },
+    onSuccess: result => {
       if (result.success) {
-        setContract(prev =>
-          prev ? { ...prev, content: editedContent, updatedAt: new Date() } : null
-        )
         setIsEditing(false)
         alert('Đã lưu thay đổi thành công!')
       }
-    } catch (error) {
-      console.error('Failed to save changes:', error)
+    },
+    onError: error => {
+      logger.error('Failed to save changes', 'usePreview', error)
       alert('Có lỗi xảy ra khi lưu thay đổi')
-    } finally {
-      setIsSaving(false)
     }
-  }, [contract, editedContent])
+  })
 
-  const exportContract = useCallback(
-    async (options: ExportOptions) => {
-      if (!contract) return
-
-      setIsExporting(true)
-      try {
-        const result = await previewApi.exportContract(contract.id, options)
-        if (result.success) {
-          alert(result.message)
-          setShowExportModal(false)
-        }
-      } catch (error) {
-        console.error('Failed to export contract:', error)
-        alert('Có lỗi xảy ra khi xuất file')
-      } finally {
-        setIsExporting(false)
+  // Mutation for exporting contract
+  const exportContractMutation = useMutation({
+    mutationFn: (options: ExportOptions) => {
+      if (!contractQuery.data) throw new Error('No contract loaded')
+      return previewApi.exportContract(contractQuery.data.id, options)
+    },
+    onSuccess: result => {
+      if (result.success) {
+        alert(result.message)
+        setShowExportModal(false)
       }
     },
-    [contract]
-  )
+    onError: error => {
+      logger.error('Failed to export contract', 'usePreview', error)
+      alert('Có lỗi xảy ra khi xuất file')
+    }
+  })
 
-  const saveDraft = useCallback(async () => {
-    if (!contract) return
-
-    setIsSaving(true)
-    try {
-      const result = await previewApi.saveDraft(
-        contract.id,
-        isEditing ? editedContent : contract.content
-      )
+  // Mutation for saving draft
+  const saveDraftMutation = useMutation({
+    mutationFn: () => {
+      if (!contractQuery.data) throw new Error('No contract loaded')
+      const content = isEditing ? editedContent : contractQuery.data.content
+      return previewApi.saveDraft(contractQuery.data.id, content)
+    },
+    onSuccess: result => {
       if (result.success) {
         alert(result.message)
       }
-    } catch (error) {
-      console.error('Failed to save draft:', error)
-    } finally {
-      setIsSaving(false)
+    },
+    onError: error => {
+      logger.error('Failed to save draft', 'usePreview', error)
     }
-  }, [contract, isEditing, editedContent])
+  })
 
-  const submitForApproval = useCallback(async () => {
-    if (!contract) return
-
-    try {
-      const result = await previewApi.submitForApproval(contract.id)
+  // Mutation for submitting for approval
+  const submitForApprovalMutation = useMutation({
+    mutationFn: () => {
+      if (!contractQuery.data) throw new Error('No contract loaded')
+      return previewApi.submitForApproval(contractQuery.data.id)
+    },
+    onSuccess: result => {
       if (result.success) {
-        setContract(prev => (prev ? { ...prev, status: 'reviewing' } : null))
         alert(result.message)
       }
-    } catch (error) {
-      console.error('Failed to submit for approval:', error)
+    },
+    onError: error => {
+      logger.error('Failed to submit for approval', 'usePreview', error)
     }
-  }, [contract])
+  })
+
+  const startEditing = () => {
+    setIsEditing(true)
+    if (contractQuery.data) {
+      setEditedContent(contractQuery.data.content)
+    }
+  }
+
+  const cancelEditing = () => {
+    setIsEditing(false)
+    if (contractQuery.data) {
+      setEditedContent(contractQuery.data.content)
+    }
+  }
+
+  const saveChanges = () => {
+    saveChangesMutation.mutate()
+  }
+
+  const exportContract = (options: ExportOptions) => {
+    exportContractMutation.mutate(options)
+  }
+
+  const saveDraft = () => {
+    saveDraftMutation.mutate()
+  }
+
+  const submitForApproval = () => {
+    submitForApprovalMutation.mutate()
+  }
 
   return {
     // State
-    contract,
-    isLoading,
-    isExporting,
-    isSaving,
+    contract: contractQuery.data ?? null,
+    isLoading: contractQuery.isLoading,
+    isExporting: exportContractMutation.isPending,
+    isSaving: saveChangesMutation.isPending || saveDraftMutation.isPending,
     isEditing,
     editedContent,
     showExportModal,

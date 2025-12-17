@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ContractTemplate } from '../types'
 
 interface TemplateCardProps {
@@ -5,7 +6,7 @@ interface TemplateCardProps {
   onClick: (template: ContractTemplate) => void
 }
 
-export function TemplateCard({ template, onClick }: TemplateCardProps) {
+export const TemplateCard = memo(function TemplateCard({ template, onClick }: TemplateCardProps) {
   return (
     <div
       onClick={() => onClick(template)}
@@ -45,9 +46,15 @@ export function TemplateCard({ template, onClick }: TemplateCardProps) {
       </div>
     </div>
   )
-}
+})
 
-function TemplateIcon({ name, className }: { name: string; className?: string }) {
+const TemplateIcon = memo(function TemplateIcon({
+  name,
+  className
+}: {
+  name: string
+  className?: string
+}) {
   const icons: Record<string, React.ReactNode> = {
     work: (
       <svg className={className} fill="currentColor" viewBox="0 0 24 24">
@@ -92,4 +99,4 @@ function TemplateIcon({ name, className }: { name: string; className?: string })
   }
 
   return icons[name] || icons['note_alt']
-}
+})

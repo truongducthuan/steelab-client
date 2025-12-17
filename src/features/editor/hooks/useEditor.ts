@@ -1,164 +1,152 @@
-import { useState, useCallback, useEffect } from 'react'
-import type {
-  ContractType,
-  ContractTypeId,
-  ContractFormData,
-  FormField,
-  FormSection
-} from '../types'
+import { useState, useMemo } from 'react'
+import { useQuery, useMutation } from '@tanstack/react-query'
+import type { ContractTypeId, ContractFormData } from '../types'
 import { editorApi } from '../api/editorApi'
 import { initialFormData, wizardSteps } from '../data/mockData'
+import { logger } from '@/services/logger'
+
+export const editorKeys = {
+  all: ['editor'] as const,
+  contractTypes: () => [...editorKeys.all, 'contractTypes'] as const,
+  formFields: (contractTypeId: ContractTypeId) =>
+    [...editorKeys.all, 'formFields', contractTypeId] as const
+}
 
 export function useEditor() {
   const [currentStep, setCurrentStep] = useState(1)
-  const [contractTypes, setContractTypes] = useState<ContractType[]>([])
   const [selectedContractType, setSelectedContractType] = useState<ContractTypeId | null>(null)
   const [formData, setFormData] = useState<ContractFormData>(initialFormData)
-  const [formSections, setFormSections] = useState<FormSection[]>([])
-  const [formFields, setFormFields] = useState<FormField[]>([])
   const [generatedContract, setGeneratedContract] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isGenerating, setIsGenerating] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
-  const [isExporting, setIsExporting] = useState(false)
 
   const totalSteps = wizardSteps.length
 
-  // Load contract types on mount
-  useEffect(() => {
-    const loadContractTypes = async () => {
-      setIsLoading(true)
-      try {
-        const types = await editorApi.getContractTypes()
-        setContractTypes(types)
-      } catch (error) {
-        console.error('Failed to load contract types:', error)
-      } finally {
-        setIsLoading(false)
+  // Query for contract types
+  const contractTypesQuery = useQuery({
+    queryKey: editorKeys.contractTypes(),
+    queryFn: editorApi.getContractTypes
+  })
+
+  // Query for form fields (enabled only when contract type is selected)
+  const formFieldsQuery = useQuery({
+    queryKey: editorKeys.formFields(selectedContractType!),
+    queryFn: () => editorApi.getFormFields(selectedContractType!),
+    enabled: !!selectedContractType
+  })
+
+  // Mutation for generating contract
+  const generateContractMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedContractType) {
+        throw new Error('No contract type selected')
       }
+      return editorApi.generateContract(selectedContractType, formData)
+    },
+    onSuccess: content => {
+      setGeneratedContract(content)
+    },
+    onError: error => {
+      logger.error('Failed to generate contract', 'useEditor', error)
     }
-    loadContractTypes()
-  }, [])
+  })
 
-  // Load form fields when contract type is selected
-  useEffect(() => {
-    const loadFormFields = async () => {
-      if (!selectedContractType) return
-
-      try {
-        const { sections, fields } = await editorApi.getFormFields(selectedContractType)
-        setFormSections(sections)
-        setFormFields(fields)
-      } catch (error) {
-        console.error('Failed to load form fields:', error)
+  // Mutation for exporting contract
+  const exportContractMutation = useMutation({
+    mutationFn: (format: 'pdf' | 'docx') => {
+      if (!generatedContract) {
+        throw new Error('No generated contract')
       }
+      return editorApi.exportContract(format, generatedContract)
+    },
+    onSuccess: result => {
+      if (result.success) {
+        alert(result.message)
+      }
+    },
+    onError: error => {
+      logger.error('Failed to export contract', 'useEditor', error)
     }
-    loadFormFields()
-  }, [selectedContractType])
+  })
 
-  const selectContractType = useCallback((typeId: ContractTypeId) => {
+  // Mutation for saving draft
+  const saveDraftMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedContractType) {
+        throw new Error('No contract type selected')
+      }
+      return editorApi.saveDraft(selectedContractType, formData)
+    },
+    onSuccess: result => {
+      if (result.success) {
+        alert('Đã lưu bản nháp thành công!')
+      }
+    },
+    onError: error => {
+      logger.error('Failed to save draft', 'useEditor', error)
+    }
+  })
+
+  const selectContractType = (typeId: ContractTypeId) => {
     setSelectedContractType(typeId)
-    // Reset form data when changing contract type
     setFormData(initialFormData)
     setGeneratedContract(null)
-  }, [])
+  }
 
-  const updateFormField = useCallback((fieldId: string, value: string) => {
+  const updateFormField = (fieldId: string, value: string) => {
     setFormData(prev => ({
       ...prev,
       [fieldId]: value
     }))
-  }, [])
+  }
 
-  const goToNextStep = useCallback(() => {
+  const goToNextStep = () => {
     if (currentStep < totalSteps) {
       setCurrentStep(prev => prev + 1)
     }
-  }, [currentStep, totalSteps])
+  }
 
-  const goToPreviousStep = useCallback(() => {
+  const goToPreviousStep = () => {
     if (currentStep > 1) {
       setCurrentStep(prev => prev - 1)
     }
-  }, [currentStep])
+  }
 
-  const goToStep = useCallback(
-    (step: number) => {
-      if (step >= 1 && step <= totalSteps) {
-        setCurrentStep(step)
-      }
-    },
-    [totalSteps]
-  )
+  const goToStep = (step: number) => {
+    if (step >= 1 && step <= totalSteps) {
+      setCurrentStep(step)
+    }
+  }
 
   const canProceedStep1 = selectedContractType !== null
-  const canProceedStep2 = useCallback(() => {
-    // Check if all required fields are filled
-    const requiredFields = formFields.filter(f => f.required)
+
+  const canProceedStep2 = useMemo(() => {
+    const fields = formFieldsQuery.data?.fields ?? []
+    const requiredFields = fields.filter(f => f.required)
     return requiredFields.every(field => {
       const value = formData[field.id as keyof ContractFormData]
       return value && value.trim() !== ''
     })
-  }, [formFields, formData])
+  }, [formFieldsQuery.data?.fields, formData])
 
-  const generateContract = useCallback(async () => {
-    if (!selectedContractType) return
+  const generateContract = () => {
+    generateContractMutation.mutate()
+  }
 
-    setIsGenerating(true)
-    try {
-      const content = await editorApi.generateContract(selectedContractType, formData)
-      setGeneratedContract(content)
-    } catch (error) {
-      console.error('Failed to generate contract:', error)
-    } finally {
-      setIsGenerating(false)
-    }
-  }, [selectedContractType, formData])
+  const exportContract = (format: 'pdf' | 'docx') => {
+    exportContractMutation.mutate(format)
+  }
 
-  const exportContract = useCallback(
-    async (format: 'pdf' | 'docx') => {
-      if (!generatedContract) return
+  const saveDraft = () => {
+    saveDraftMutation.mutate()
+  }
 
-      setIsExporting(true)
-      try {
-        const result = await editorApi.exportContract(format, generatedContract)
-        if (result.success) {
-          // Show success message (in real app, this would trigger a download)
-          alert(result.message)
-        }
-      } catch (error) {
-        console.error('Failed to export contract:', error)
-      } finally {
-        setIsExporting(false)
-      }
-    },
-    [generatedContract]
-  )
-
-  const saveDraft = useCallback(async () => {
-    if (!selectedContractType) return
-
-    setIsSaving(true)
-    try {
-      const result = await editorApi.saveDraft(selectedContractType, formData)
-      if (result.success) {
-        alert('Đã lưu bản nháp thành công!')
-      }
-    } catch (error) {
-      console.error('Failed to save draft:', error)
-    } finally {
-      setIsSaving(false)
-    }
-  }, [selectedContractType, formData])
-
-  const resetEditor = useCallback(() => {
+  const resetEditor = () => {
     setCurrentStep(1)
     setSelectedContractType(null)
     setFormData(initialFormData)
     setGeneratedContract(null)
-  }, [])
+  }
 
-  const getStepInfo = useCallback(() => {
+  const getStepInfo = useMemo(() => {
     return wizardSteps.find(s => s.step === currentStep) || wizardSteps[0]
   }, [currentStep])
 
@@ -166,16 +154,16 @@ export function useEditor() {
     // State
     currentStep,
     totalSteps,
-    contractTypes,
+    contractTypes: contractTypesQuery.data ?? [],
     selectedContractType,
     formData,
-    formSections,
-    formFields,
+    formSections: formFieldsQuery.data?.sections ?? [],
+    formFields: formFieldsQuery.data?.fields ?? [],
     generatedContract,
-    isLoading,
-    isGenerating,
-    isSaving,
-    isExporting,
+    isLoading: contractTypesQuery.isLoading,
+    isGenerating: generateContractMutation.isPending,
+    isSaving: saveDraftMutation.isPending,
+    isExporting: exportContractMutation.isPending,
 
     // Actions
     selectContractType,
